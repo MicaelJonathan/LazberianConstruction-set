@@ -7,10 +7,10 @@ struct ItemStats {
     uint16_t might = 0;
     int32_t hexValue = 0;
     uint16_t accuracy = 0;
-    int32_t weight = 0;
+    uint16_t weight = 0;
     int32_t maxRange = 0;
     int32_t minRange = 0;
-    int32_t crit = 0;
+    uint16_t crit = 0;
     uint16_t uses = 0;
     uint16_t level = 0;
     int32_t price = 0;

@@ -16,7 +16,7 @@ namespace {
 
     bool IsUnsignedField(ItemNumericField field) {
         return field == ItemNumericField::Uses || field == ItemNumericField::Level
-            || field == ItemNumericField::Might || field == ItemNumericField::Accuracy;
+            || field == ItemNumericField::Might || field == ItemNumericField::Accuracy || field == ItemNumericField::Crit || field == ItemNumericField::Weight;
     }
 
     int32_t GetFieldValue(const ItemStats& stats, ItemNumericField field) {

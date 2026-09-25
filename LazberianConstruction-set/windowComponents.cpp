@@ -413,7 +413,7 @@ wxPanel* MainFrame::CreateItemsDataPanel(wxWindow* parent) {
 		}
 
 		bool isUnsignedField = (field == ItemNumericField::Uses || field == ItemNumericField::Level
-			|| field == ItemNumericField::Might || field == ItemNumericField::Accuracy);
+			|| field == ItemNumericField::Might || field == ItemNumericField::Accuracy || field == ItemNumericField::Crit);
 
 		int minAllowed;
 		int maxAllowed;
@@ -1092,10 +1092,10 @@ void MainFrame::SaveCurrentItem() {
 	stats.might = static_cast<uint16_t>(getSpin(ItemNumericField::Might));
 	stats.hexValue = getSpin(ItemNumericField::Hex);
 	stats.accuracy = static_cast<uint16_t>(getSpin(ItemNumericField::Accuracy));
-	stats.weight = getSpin(ItemNumericField::Weight);
+	stats.weight = static_cast<uint16_t>(getSpin(ItemNumericField::Weight));
 	stats.maxRange = getSpin(ItemNumericField::MaxRange);
 	stats.minRange = getSpin(ItemNumericField::MinRange);
-	stats.crit = getSpin(ItemNumericField::Crit);
+	stats.crit = static_cast<uint16_t>(getSpin(ItemNumericField::Crit));
 	stats.uses = static_cast<uint16_t>(getSpin(ItemNumericField::Uses));
 	stats.level = static_cast<uint16_t>(getSpin(ItemNumericField::Level));
 	stats.price = getSpin(ItemNumericField::Price);
@@ -1137,6 +1137,8 @@ void MainFrame::SaveCurrentItem() {
 			"ERROR SAVING!!!", wxOK | wxICON_ERROR, this);
 	}
 
+	// Recarrega diretamente do disco para confirmar visualmente que a
+	// gravacao persistiu exatamente como esperado.
 	LoadItemIntoPanel(m_currentItemIndex);
 }
 

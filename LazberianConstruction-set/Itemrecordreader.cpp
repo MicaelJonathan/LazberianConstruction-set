@@ -36,10 +36,10 @@ ItemStats ReadItemStats(const std::string& isoPath, uint64_t dataOffset, uint64_
     stats.might = static_cast<uint16_t>(ReadBits(buffer.data() + 0, 6, 5));
     stats.hexValue = DecodeSignedBits(ReadBits(buffer.data() + 1, 4, 3), 4);
     stats.accuracy = static_cast<uint16_t>(ReadBits(buffer.data() + 1, 7, 7));
-    stats.weight = DecodeSignedBits(ReadBits(buffer.data() + 2, 5, 6), 5);
+    stats.weight = static_cast<uint16_t>(DecodeSignedBits(ReadBits(buffer.data() + 2, 5, 6), 5));
     stats.maxRange = DecodeSignedBits(ReadBits(buffer.data() + 3, 5, 3), 5);
     stats.minRange = DecodeSignedBits(ReadBits(buffer.data() + 4, 4, 0), 4);
-    stats.crit = DecodeSignedBits(ReadBits(buffer.data() + 5, 7, 0), 7);
+    stats.crit = static_cast<uint16_t>(ReadBits(buffer.data() + 5, 7, 0));
     stats.uses = static_cast<uint16_t>(ReadBits(buffer.data() + 5, 7, 7));
     stats.level = static_cast<uint16_t>(ReadBits(buffer.data() + 6, 6, 6));
     stats.price = DecodeSignedBits(ReadBits(buffer.data() + 8, 16, 0), 16);

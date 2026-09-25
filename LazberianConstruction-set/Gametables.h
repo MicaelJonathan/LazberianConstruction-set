@@ -10,7 +10,7 @@ inline const std::vector<std::string> ItemEffects = {
     "Gigas Kight lock", "Nosferatu effect", "Damage EXP", "General lock", "Infantry type only", "--", "Lock to user", "--",
     "Unbreakable", "Quest item", "--", "--", "--", "??", "Unobtainable dagger", "Unobtainable arrow",
     "Unobtainable mace", "Money", "--", "Hide", "Overwatch", "Parry", "--", "--", "--", "--",
-    "Vitria effect", "??", "--", "??", "Can't kill", "--", "Add level to damage", "Scorpio buff effect (?)",
+    "Varja damage negate effect", "Vitria negate Varja effect", "--", "??", "Can't kill", "--", "Add level to damage", "Scorpio buff effect (?)",
     "0 range throwable", "--", "--", "Goes to broken", "Horse", "Famed horse", "1+ move", "--", "--", "Paladin lock",
     "Star icon", "--", "Assassin lock", "Aiantos effect", "--", "--", "--", "--", "--", "Blackrider lock",
     "Apostle lock", "Horse lover", "Pascanion backfire", "Holy vantage", "Can't attack flier", "--",
@@ -18,7 +18,7 @@ inline const std::vector<std::string> ItemEffects = {
 };
 
 inline const std::vector<std::string> ItemEffectRates = {
-    "Half damage", "--", "Devil reversal", "--", "+ steal rate", "Thunder damage", "Fire damage", "wind damage",
+    "Half damage", "--", "Devil reversal", "--", "+ steal rate", "Thunder damage", "Fire damage", "Wind damage",
     "Swordbreaker", "--", "Insta kill horses", "Insta break shields", "--", "Poison effect", "Sleep chance", "--", "Negate dark attacks", "Negate criticals",
     "Reflect damage chance", "Up growths", "--", "Cripple rate", "--", "Dark damage", "Holy damage", "To broken weapon?",
     "Fire defense", "--", "Thunder defense", "--", "Disarm rate", "Injure rate", "--", "Holy defense"
