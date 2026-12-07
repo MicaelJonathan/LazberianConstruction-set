@@ -115,6 +115,10 @@ bool ExportLepProject(const std::string& lepPath, const std::string& isoPath, ui
 
     AppendMirroredBlocks(blocks, isoPath, dataOffset, GrowthOffsets[languageUsed], static_cast<uint64_t>(maxCharacterId) * GROWTH_STRIDE);
 
+    const uint64_t supportGap = ItemOffsets[languageUsed].first - SupportOffsets[languageUsed].first;
+    const uint64_t supportSize = std::min<uint64_t>(supportGap, SUPPORT_STRIDE * SUPPORT_MAX_RECORDS);
+    AppendMirroredBlocks(blocks, isoPath, dataOffset, SupportOffsets[languageUsed], supportSize);
+
     std::cout << "Writing " << blocks.size() << " block(s) to " << lepPath << "..." << std::endl;
 
     std::ofstream out(lepPath, std::ios::binary | std::ios::trunc);

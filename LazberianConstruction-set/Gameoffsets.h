@@ -57,3 +57,14 @@ inline uint64_t GetClassBaseOffset(int languageUsed) {
 inline uint64_t ComputeClassOffset(int languageUsed, uint32_t classId) {
     return GetClassBaseOffset(languageUsed) + static_cast<uint64_t>(classId - 1) * CLASS_STRIDE;
 }
+
+inline constexpr LanguageOffsetPair SupportOffsets[2] = {
+    { 0x0CC09C0, 0x08E9CC94 }, // 0 = JP
+    { 0x0CB71C0, 0x08EB4494 }, // 1 = ENG
+};
+
+inline constexpr size_t SUPPORT_STRIDE = 34;
+inline constexpr size_t SUPPORT_MAX_RECORDS = 64;
+inline constexpr int SUPPORT_HIT_SCALE = 10;
+inline constexpr int SUPPORT_HIT_MAX = 124;
+inline constexpr int SUPPORT_UNKNOWN_MAX = 6;

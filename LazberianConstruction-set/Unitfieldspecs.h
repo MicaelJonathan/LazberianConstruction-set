@@ -43,3 +43,10 @@ inline constexpr uint32_t UNIT_SKILL_FLAGS_BASE_OFFSET = 56;
 inline constexpr uint32_t UNIT_INVENTORY_BASE_OFFSET = 0xBC;
 inline constexpr uint32_t UNIT_INVENTORY_SLOT_SIZE = 8;
 inline constexpr size_t UNIT_INVENTORY_SLOT_COUNT = 8;
+
+inline constexpr uint32_t UNIT_MOUNT_HP_BYTE_OFFSET = 0x1C;
+inline constexpr int UNIT_MOUNT_HP_BIT_OFFSET = 0;
+inline constexpr uint32_t UNIT_MOUNT_MAX_HP_BYTE_OFFSET = 0x1D;
+inline constexpr int UNIT_MOUNT_MAX_HP_BIT_OFFSET = 2;
+inline constexpr int UNIT_MOUNT_HP_BIT_WIDTH = 10;
+inline constexpr int UNIT_MOUNT_HP_MAX_VALUE = 999;

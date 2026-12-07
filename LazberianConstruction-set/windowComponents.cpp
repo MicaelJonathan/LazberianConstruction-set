@@ -15,6 +15,8 @@
 #include "GameTables.h"
 #include "ItemRecordReader.h"
 #include "ItemRecordWriter.h"
+#include "SupportRecordReader.h"
+#include "SupportRecordWriter.h"
 #include "BitFieldIO.h"
 #include "LepProject.h"
 
@@ -57,7 +59,7 @@ void MainFrame::CreateMenuBar() {
 	wxMenu* menuFile = new wxMenu();
 	menuFile->Append(ID_OpenFile, "&Open\tCtrl+O", "Open an ISO file");
 	menuFile->AppendSeparator();
-	menuFile->Append(ID_ExportProject, "&Export Project (.lep)...", "Export unit, class, item and growth data to a .lep file");
+	menuFile->Append(ID_ExportProject, "&Export Project (.lep)...", "Export unit, class, item, growth and support data to a .lep file");
 	menuFile->Append(ID_ImportProject, "&Import Project (.lep)...", "Import a .lep file and write it directly to the loaded ISO");
 	menuFile->AppendSeparator();
 	menuFile->Append(wxID_EXIT);
@@ -124,11 +126,13 @@ wxNotebook* MainFrame::CreateEditorNotebook(wxWindow* parent) {
 	m_unitDataPanel = CreateUnitDataPanel(notebook);
 	m_itemsDataPanel = CreateItemsDataPanel(notebook);
 	m_classesDataPanel = CreateClassesDataPanel(notebook);
+	m_miscDataPanel = CreateMiscDataPanel(notebook);
 
 
 	notebook->AddPage(m_unitDataPanel, "Unit editor");
 	notebook->AddPage(m_itemsDataPanel, "Items editor");
 	notebook->AddPage(m_classesDataPanel, "Classes editor");
+	notebook->AddPage(m_miscDataPanel, "Unitdata miscellaneous");
 
 	return notebook;
 }
@@ -194,6 +198,14 @@ wxPanel* MainFrame::CreateUnitDataPanel(wxWindow* parent) {
 	identityGrid->Add(new wxStaticText(identityBox->GetStaticBox(), wxID_ANY, "Class ID:"));
 	m_unitClassIdChoice = new wxChoice(identityBox->GetStaticBox(), wxID_ANY, wxDefaultPosition, wxSize(180, -1));
 	identityGrid->Add(m_unitClassIdChoice);
+	identityGrid->Add(new wxStaticText(identityBox->GetStaticBox(), wxID_ANY, "Mount HP:"));
+	m_mountHpSpin = new wxSpinCtrl(identityBox->GetStaticBox(), wxID_ANY, "0", wxDefaultPosition, wxSize(70, -1),
+		wxSP_ARROW_KEYS, 0, UNIT_MOUNT_HP_MAX_VALUE);
+	identityGrid->Add(m_mountHpSpin);
+	identityGrid->Add(new wxStaticText(identityBox->GetStaticBox(), wxID_ANY, "Mount max HP:"));
+	m_mountMaxHpSpin = new wxSpinCtrl(identityBox->GetStaticBox(), wxID_ANY, "0", wxDefaultPosition, wxSize(70, -1),
+		wxSP_ARROW_KEYS, 0, UNIT_MOUNT_HP_MAX_VALUE);
+	identityGrid->Add(m_mountMaxHpSpin);
 	identityBox->Add(identityGrid, 0, wxALL, 4);
 	identityBox->Add(new wxStaticText(identityBox->GetStaticBox(), wxID_ANY,
 		"Warning: Careful changing the character ID of playable units \n changing them can mess with the unit growths."), 0, wxALL, 4);
@@ -218,6 +230,15 @@ wxPanel* MainFrame::CreateUnitDataPanel(wxWindow* parent) {
 	addGrowthStatRow("Spd:", UnitGrowthStatField::Spd);
 	addGrowthStatRow("Mag:", UnitGrowthStatField::Mag);
 	growthBox->Add(growthGrid, 0, wxEXPAND);
+
+	wxBoxSizer* bracketRow = new wxBoxSizer(wxHORIZONTAL);
+	bracketRow->Add(new wxStaticText(growthBox->GetStaticBox(), wxID_ANY, "Bracket:"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
+	m_growthBracketChoice = new wxChoice(growthBox->GetStaticBox(), wxID_ANY);
+	for (const char* bracketName : GrowthBracketNames) {
+		m_growthBracketChoice->Append(bracketName);
+	}
+	bracketRow->Add(m_growthBracketChoice, 0);
+	growthBox->Add(bracketRow, 0, wxTOP, 6);
 
 	statsTabSizer->Add(growthBox, 0, wxALL | wxEXPAND, 8);
 
@@ -321,6 +342,10 @@ wxPanel* MainFrame::CreateUnitDataPanel(wxWindow* parent) {
 
 	m_characterChoice->Bind(wxEVT_CHOICE, &MainFrame::OnCharacterChoiceChanged, this);
 	m_saveUnitButton->Bind(wxEVT_BUTTON, &MainFrame::OnSaveUnitClicked, this);
+	m_portraitIdSpin->Bind(wxEVT_SPINCTRL, &MainFrame::OnPortraitIdChanged, this);
+	m_portraitIdSpin->Bind(wxEVT_TEXT, &MainFrame::OnPortraitIdChanged, this);
+	m_textIdSpin->Bind(wxEVT_SPINCTRL, &MainFrame::OnTextIdChanged, this);
+	m_textIdSpin->Bind(wxEVT_TEXT, &MainFrame::OnTextIdChanged, this);
 
 	return panel;
 }
@@ -607,8 +632,25 @@ wxPanel* MainFrame::CreateClassesDataPanel(wxWindow* parent) {
 	capsBox->Add(capsGrid, 0, wxALL, 4);
 	growthCapsSizer->Add(capsBox, 0, wxALL, 8);
 
+	wxStaticBoxSizer* weaponTypesBox = new wxStaticBoxSizer(wxVERTICAL, growthCapsTab, "Weapon types");
+	m_classWeaponTypesCheckList = new wxCheckListBox(weaponTypesBox->GetStaticBox(), wxID_ANY, wxDefaultPosition, wxSize(180, 300));
+	for (const char* typeName : ClassWeaponTypeNames) {
+		m_classWeaponTypesCheckList->Append(typeName);
+	}
+	weaponTypesBox->Add(m_classWeaponTypesCheckList, 0, wxALL, 4);
+	m_classShieldTypesCheckList = new wxCheckListBox(weaponTypesBox->GetStaticBox(), wxID_ANY, wxDefaultPosition, wxSize(180, 70));
+	for (const char* shieldName : ClassShieldTypeNames) {
+		m_classShieldTypesCheckList->Append(shieldName);
+	}
+	weaponTypesBox->Add(m_classShieldTypesCheckList, 0, wxALL, 4);
+	wxStaticText* weaponTypesWarning = new wxStaticText(weaponTypesBox->GetStaticBox(), wxID_ANY,
+		"Warning: In order for new weapon types to work, make sure to set the Weapon skill cap to be higher then 0.");
+	weaponTypesWarning->Wrap(200);
+	weaponTypesBox->Add(weaponTypesWarning, 0, wxALL, 4);
+	growthCapsSizer->Add(weaponTypesBox, 0, wxALL, 8);
+
 	growthCapsTab->SetSizer(growthCapsSizer);
-	subNotebook->AddPage(growthCapsTab, "Growth && Caps");
+	subNotebook->AddPage(growthCapsTab, "Growth && Weapon type");
 
 	// --- Sub-aba "Skills" ---
 	wxPanel* skillsTab = new wxPanel(subNotebook);
@@ -687,6 +729,16 @@ void MainFrame::LoadClassIntoPanel(int indexInClassesList) {
 		m_classCapSpin[i]->SetValue(record.caps[i]);
 	}
 
+	uint32_t weaponTypeMask = ReadClassWeaponTypeMask(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, classDef.id);
+	for (unsigned int i = 0; i < m_classWeaponTypesCheckList->GetCount(); ++i) {
+		m_classWeaponTypesCheckList->Check(i, ((weaponTypeMask >> i) & 1u) != 0);
+	}
+
+	uint32_t shieldTypeMask = ReadClassShieldTypeMask(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, classDef.id);
+	for (unsigned int i = 0; i < m_classShieldTypesCheckList->GetCount(); ++i) {
+		m_classShieldTypesCheckList->Check(i, ((shieldTypeMask >> i) & 1u) != 0);
+	}
+
 	for (size_t i = 0; i < m_classSkillsCheckListToId.size(); ++i) {
 		int realId = m_classSkillsCheckListToId[i];
 		bool isActive = std::find(record.activeSkillIds.begin(), record.activeSkillIds.end(), realId) != record.activeSkillIds.end();
@@ -739,6 +791,22 @@ void MainFrame::SaveCurrentClass() {
 
 	bool ok = WriteClassRecord(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, classDef.id, record);
 
+	uint32_t weaponTypeMask = 0;
+	for (unsigned int i = 0; i < m_classWeaponTypesCheckList->GetCount(); ++i) {
+		if (m_classWeaponTypesCheckList->IsChecked(i)) {
+			weaponTypeMask |= (1u << i);
+		}
+	}
+	ok = WriteClassWeaponTypeMask(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, classDef.id, weaponTypeMask) && ok;
+
+	uint32_t shieldTypeMask = 0;
+	for (unsigned int i = 0; i < m_classShieldTypesCheckList->GetCount(); ++i) {
+		if (m_classShieldTypesCheckList->IsChecked(i)) {
+			shieldTypeMask |= (1u << i);
+		}
+	}
+	ok = WriteClassShieldTypeMask(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, classDef.id, shieldTypeMask) && ok;
+
 	if (ok) {
 		SetStatusText("Class saved successfully.");
 	}
@@ -749,6 +817,144 @@ void MainFrame::SaveCurrentClass() {
 	}
 
 	LoadClassIntoPanel(m_currentClassIndex);
+}
+
+wxPanel* MainFrame::CreateMiscDataPanel(wxWindow* parent) {
+	wxPanel* panel = new wxPanel(parent);
+	wxBoxSizer* rootSizer = new wxBoxSizer(wxVERTICAL);
+
+	wxNotebook* subNotebook = new wxNotebook(panel, wxID_ANY);
+
+	wxPanel* supportTab = new wxPanel(subNotebook);
+	wxBoxSizer* supportSizer = new wxBoxSizer(wxVERTICAL);
+
+	m_supportChoice = new wxChoice(supportTab, wxID_ANY);
+	supportSizer->Add(m_supportChoice, 0, wxEXPAND | wxALL, 8);
+
+	wxFlexGridSizer* grid = new wxFlexGridSizer(0, 2, 4, 8);
+
+	grid->Add(new wxStaticText(supportTab, wxID_ANY, "Receives the bonus:"));
+	m_supportBeneficiaryText = new wxStaticText(supportTab, wxID_ANY, "-");
+	grid->Add(m_supportBeneficiaryText);
+
+	grid->Add(new wxStaticText(supportTab, wxID_ANY, "Supporter:"));
+	m_supportSupporterText = new wxStaticText(supportTab, wxID_ANY, "-");
+	grid->Add(m_supportSupporterText);
+
+	grid->Add(new wxStaticText(supportTab, wxID_ANY, "Hit:"));
+	m_supportHitSpin = new wxSpinCtrl(supportTab, wxID_ANY, "0", wxDefaultPosition, wxSize(70, -1),
+		wxSP_ARROW_KEYS, 0, SUPPORT_HIT_MAX);
+	grid->Add(m_supportHitSpin);
+
+	grid->Add(new wxStaticText(supportTab, wxID_ANY, "Crit:"));
+	grid->Add(new wxStaticText(supportTab, wxID_ANY, "Crit value calculated by game (hit/5)"));
+
+	grid->Add(new wxStaticText(supportTab, wxID_ANY, "Unknown value."));
+	m_supportUnknownSpin = new wxSpinCtrl(supportTab, wxID_ANY, "0", wxDefaultPosition, wxSize(70, -1),
+		wxSP_ARROW_KEYS, 0, SUPPORT_UNKNOWN_MAX);
+	grid->Add(m_supportUnknownSpin);
+
+	supportSizer->Add(grid, 0, wxALL, 8);
+	supportTab->SetSizer(supportSizer);
+	subNotebook->AddPage(supportTab, "Support editor");
+
+	rootSizer->Add(subNotebook, 1, wxEXPAND | wxALL, 4);
+
+	m_saveSupportButton = new wxButton(panel, wxID_ANY, "Save changes to disc");
+	rootSizer->Add(m_saveSupportButton, 0, wxEXPAND | wxALL, 8);
+
+	panel->SetSizer(rootSizer);
+
+	m_supportChoice->Bind(wxEVT_CHOICE, &MainFrame::OnSupportChoiceChanged, this);
+	m_saveSupportButton->Bind(wxEVT_BUTTON, &MainFrame::OnSaveSupportClicked, this);
+
+	return panel;
+}
+
+wxString MainFrame::DescribeCharacterId(uint16_t characterId) const {
+	auto it = m_referenceTables.individualUnits.find(characterId);
+	if (it != m_referenceTables.individualUnits.end()) {
+		return wxString::FromUTF8(it->second.c_str());
+	}
+	return wxString::Format("Unknown (0x%04x)", characterId);
+}
+
+void MainFrame::LoadSupportTable() {
+	m_supportChoice->Clear();
+	m_supportRecords.clear();
+	m_currentSupportIndex = -1;
+
+	if (m_isoPath.IsEmpty()) {
+		return;
+	}
+
+	m_supportRecords = ReadSupportTable(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed);
+	std::cout << "Support table: " << m_supportRecords.size() << " record(s) found (language="
+		<< (m_languageUsed == 0 ? "JP" : "EN") << ")." << std::endl;
+
+	for (size_t i = 0; i < m_supportRecords.size(); ++i) {
+		m_supportChoice->Append(wxString::Format("%zu - %s <- %s", i + 1,
+			DescribeCharacterId(m_supportRecords[i].beneficiaryId),
+			DescribeCharacterId(m_supportRecords[i].supporterId)));
+	}
+
+	if (!m_supportRecords.empty()) {
+		m_supportChoice->SetSelection(0);
+		LoadSupportIntoPanel(0);
+	}
+}
+
+void MainFrame::LoadSupportIntoPanel(int indexInSupportList) {
+	if (indexInSupportList < 0 || static_cast<size_t>(indexInSupportList) >= m_supportRecords.size()) {
+		return;
+	}
+
+	m_currentSupportIndex = indexInSupportList;
+	const SupportRecord& record = m_supportRecords[indexInSupportList];
+
+	m_supportBeneficiaryText->SetLabel(DescribeCharacterId(record.beneficiaryId));
+	m_supportSupporterText->SetLabel(DescribeCharacterId(record.supporterId));
+
+	int hit = std::min<int>(record.hitRaw / SUPPORT_HIT_SCALE, SUPPORT_HIT_MAX);
+	m_supportHitSpin->SetValue(hit);
+	m_supportUnknownSpin->SetValue(std::min<int>(record.unknown, SUPPORT_UNKNOWN_MAX));
+
+	std::cout << "  Support #" << indexInSupportList + 1 << ": hitRaw=" << record.hitRaw
+		<< " unknown=" << record.unknown << std::endl;
+}
+
+void MainFrame::SaveCurrentSupport() {
+	if (m_currentSupportIndex < 0 || static_cast<size_t>(m_currentSupportIndex) >= m_supportRecords.size()) {
+		std::cout << "No support selected for saving." << std::endl;
+		return;
+	}
+	if (m_isoPath.IsEmpty()) {
+		std::cout << "No ISO loaded - not possible to save." << std::endl;
+		return;
+	}
+
+	SupportRecord record = m_supportRecords[m_currentSupportIndex];
+	record.hitRaw = static_cast<uint16_t>(m_supportHitSpin->GetValue() * SUPPORT_HIT_SCALE);
+	record.unknown = static_cast<uint16_t>(m_supportUnknownSpin->GetValue());
+
+	bool ok = WriteSupportRecord(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed,
+		static_cast<size_t>(m_currentSupportIndex), record);
+
+	if (ok) {
+		SetStatusText("Support saved successfully.");
+	}
+	else {
+		SetStatusText("Failed to save support - open debug console and try again for error log.");
+		wxMessageBox("Could not save all changes to the support.\nOpen the debug console (F7) for details and try again for error log.",
+			"Error saving support", wxOK | wxICON_ERROR, this);
+	}
+
+	int keep = m_currentSupportIndex;
+	LoadSupportTable();
+	if (static_cast<size_t>(keep) < m_supportRecords.size()) {
+		m_supportChoice->SetSelection(keep);
+		LoadSupportIntoPanel(keep);
+	}
 }
 
 void MainFrame::PopulateUnitDataTree() {
@@ -817,6 +1023,8 @@ void MainFrame::LoadCharacterIntoPanel(size_t indexInGroup) {
 	m_textIdSpin->SetValue(record.textId);
 	m_portraitIdSpin->SetValue(record.portraitId);
 	RebuildUnitClassChoice(record.classId);
+	m_mountHpSpin->SetValue(std::min<int>(record.mountHp, UNIT_MOUNT_HP_MAX_VALUE));
+	m_mountMaxHpSpin->SetValue(std::min<int>(record.mountMaxHp, UNIT_MOUNT_HP_MAX_VALUE));
 
 
 	auto rebuildEquipChoice = [&](wxChoice* choice, int selectedSlot) {
@@ -879,14 +1087,44 @@ void MainFrame::LoadCharacterIntoPanel(size_t indexInGroup) {
 		m_growthProficiencySpin[i]->Enable(growth.valid);
 	}
 
-	std::string portraitPath = ResolvePortraitPath(record.portraitId);
+	int bracketRaw = growth.valid ? ReadGrowthBracket(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, record.characterId) : 0;
+	if (bracketRaw >= GROWTH_BRACKET_MIN_RAW && bracketRaw <= GROWTH_BRACKET_MAX_RAW) {
+		m_growthBracketChoice->SetSelection(bracketRaw - GROWTH_BRACKET_MIN_RAW);
+	}
+	else {
+		m_growthBracketChoice->SetSelection(wxNOT_FOUND);
+	}
+	m_growthBracketChoice->Enable(growth.valid);
+
+	UpdatePortraitPreview(record.portraitId);
+
+	m_unitDataPanel->Layout();
+}
+
+void MainFrame::UpdatePortraitPreview(uint32_t portraitId) {
+	std::string portraitPath = ResolvePortraitPath(portraitId);
 	wxImage image;
 	if (image.LoadFile(portraitPath)) {
 		image.Rescale(256, 256);
 		m_portraitBitmap->SetBitmap(wxBitmap(image));
 	}
+}
 
-	m_unitDataPanel->Layout();
+void MainFrame::OnPortraitIdChanged(wxCommandEvent& WXUNUSED(event)) {
+	UpdatePortraitPreview(static_cast<uint32_t>(m_portraitIdSpin->GetValue()));
+}
+
+void MainFrame::UpdateNamePreview() {
+	if (m_currentCharacterIndex < 0 || static_cast<size_t>(m_currentCharacterIndex) >= m_characterChoice->GetCount()) {
+		return;
+	}
+	std::string name = m_referenceTables.ResolveName(static_cast<uint32_t>(m_textIdSpin->GetValue()), GetSelectedUnitClassId());
+	m_characterChoice->SetString(static_cast<unsigned int>(m_currentCharacterIndex),
+		wxString::Format("%d - %s", m_currentCharacterIndex + 1, name));
+}
+
+void MainFrame::OnTextIdChanged(wxCommandEvent& WXUNUSED(event)) {
+	UpdateNamePreview();
 }
 
 void MainFrame::SaveCurrentCharacter() {
@@ -916,6 +1154,8 @@ void MainFrame::SaveCurrentCharacter() {
 	record.textId = static_cast<uint16_t>(m_textIdSpin->GetValue());
 	record.portraitId = static_cast<uint16_t>(m_portraitIdSpin->GetValue());
 	record.classId = GetSelectedUnitClassId();
+	record.mountHp = static_cast<uint16_t>(m_mountHpSpin->GetValue());
+	record.mountMaxHp = static_cast<uint16_t>(m_mountMaxHpSpin->GetValue());
 
 	int mainhandSel = m_mainhandChoice->GetSelection();
 	record.mainhandSlot = (mainhandSel <= 0) ? -1 : mainhandSel - 1;
@@ -959,6 +1199,13 @@ void MainFrame::SaveCurrentCharacter() {
 
 		bool growthOk = WriteGrowthRecord(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, m_loadedCharacterId, growth);
 		ok = ok && growthOk;
+
+		int bracketSelection = m_growthBracketChoice->GetSelection();
+		if (bracketSelection != wxNOT_FOUND) {
+			bool bracketOk = WriteGrowthBracket(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, m_loadedCharacterId,
+				bracketSelection + GROWTH_BRACKET_MIN_RAW);
+			ok = ok && bracketOk;
+		}
 	}
 	else {
 		std::cout << "Growth not saved (character has no real growths)." << std::endl;
@@ -1092,7 +1339,7 @@ void MainFrame::SaveCurrentItem() {
 	stats.might = static_cast<uint16_t>(getSpin(ItemNumericField::Might));
 	stats.hexValue = getSpin(ItemNumericField::Hex);
 	stats.accuracy = static_cast<uint16_t>(getSpin(ItemNumericField::Accuracy));
-	stats.weight = static_cast<uint16_t>(getSpin(ItemNumericField::Weight));
+	stats.weight = getSpin(ItemNumericField::Weight);
 	stats.maxRange = getSpin(ItemNumericField::MaxRange);
 	stats.minRange = getSpin(ItemNumericField::MinRange);
 	stats.crit = static_cast<uint16_t>(getSpin(ItemNumericField::Crit));
@@ -1182,6 +1429,7 @@ void MainFrame::OnOpenFile(wxCommandEvent& WXUNUSED(event)) {
 		(unsigned long long)m_dataSize, unitsFound), 1);
 
 	PopulateUnitDataTree();
+	LoadSupportTable();
 }
 
 void MainFrame::OnExit(wxCommandEvent& WXUNUSED(event)) {
@@ -1282,6 +1530,7 @@ void MainFrame::OnLanguageChanged(wxCommandEvent& event) {
 	if (m_currentClassIndex >= 0) {
 		LoadClassIntoPanel(m_currentClassIndex);
 	}
+	LoadSupportTable();
 }
 
 void MainFrame::OnItemChoiceChanged(wxCommandEvent& WXUNUSED(event)) {
@@ -1294,6 +1543,18 @@ void MainFrame::OnItemChoiceChanged(wxCommandEvent& WXUNUSED(event)) {
 
 void MainFrame::OnSaveItemClicked(wxCommandEvent& WXUNUSED(event)) {
 	SaveCurrentItem();
+}
+
+void MainFrame::OnSupportChoiceChanged(wxCommandEvent& WXUNUSED(event)) {
+	int selection = m_supportChoice->GetSelection();
+	if (selection == wxNOT_FOUND) {
+		return;
+	}
+	LoadSupportIntoPanel(selection);
+}
+
+void MainFrame::OnSaveSupportClicked(wxCommandEvent& WXUNUSED(event)) {
+	SaveCurrentSupport();
 }
 
 void MainFrame::OnEffectRateChoiceChanged(wxCommandEvent& WXUNUSED(event)) {
@@ -1345,7 +1606,7 @@ void MainFrame::OnImportProject(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 
-	int confirm = wxMessageBox("Importing will overwrite unit, class, item and growth data directly on the loaded ISO.\nThis cannot be undone. Continue?",
+	int confirm = wxMessageBox("Importing will overwrite unit, class, item, growth and support data directly on the loaded ISO.\nThis cannot be undone. Continue?",
 		"Confirm import", wxYES_NO | wxICON_WARNING, this);
 	if (confirm != wxYES) {
 		return;
@@ -1371,5 +1632,12 @@ void MainFrame::OnImportProject(wxCommandEvent& WXUNUSED(event)) {
 	}
 	if (m_currentItemIndex >= 0) {
 		LoadItemIntoPanel(m_currentItemIndex);
+	}
+
+	int previousSupportIndex = m_currentSupportIndex;
+	LoadSupportTable();
+	if (previousSupportIndex >= 0 && static_cast<size_t>(previousSupportIndex) < m_supportRecords.size()) {
+		m_supportChoice->SetSelection(previousSupportIndex);
+		LoadSupportIntoPanel(previousSupportIndex);
 	}
 }

@@ -35,6 +35,9 @@ UnitRecord ReadUnitRecord(const std::string& isoPath, uint64_t dataOffset, uint6
     record.defense = DecodeSigned5Bits(ReadBitsFromBuffer(buffer.data() + 25, 5, 2));
     record.magic = DecodeSigned5Bits(ReadBitsFromBuffer(buffer.data() + 25, 5, 7));
 
+    record.mountHp = static_cast<uint16_t>(ReadBitsFromBuffer(buffer.data() + UNIT_MOUNT_HP_BYTE_OFFSET, UNIT_MOUNT_HP_BIT_WIDTH, UNIT_MOUNT_HP_BIT_OFFSET));
+    record.mountMaxHp = static_cast<uint16_t>(ReadBitsFromBuffer(buffer.data() + UNIT_MOUNT_MAX_HP_BYTE_OFFSET, UNIT_MOUNT_HP_BIT_WIDTH, UNIT_MOUNT_MAX_HP_BIT_OFFSET));
+
     uint32_t offhandRaw = ReadBitsFromBuffer(buffer.data() + UNIT_OFFHAND_BYTE_OFFSET, UNIT_EQUIP_BIT_WIDTH, UNIT_OFFHAND_BIT_OFFSET);
     uint32_t mainhandRaw = ReadBitsFromBuffer(buffer.data() + UNIT_MAINHAND_BYTE_OFFSET, UNIT_EQUIP_BIT_WIDTH, UNIT_MAINHAND_BIT_OFFSET);
     record.offhandSlot = (offhandRaw == 0) ? -1 : static_cast<int>(offhandRaw - 1);

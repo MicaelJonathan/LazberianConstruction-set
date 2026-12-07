@@ -26,6 +26,9 @@ struct UnitRecord {
     int16_t defense = 0;
     int16_t magic = 0;
 
+    uint16_t mountHp = 0;
+    uint16_t mountMaxHp = 0;
+
     int mainhandSlot = -1;
     int offhandSlot = -1;
 

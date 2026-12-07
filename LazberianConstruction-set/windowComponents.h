@@ -22,6 +22,9 @@
 #include "GrowthFieldSpecs.h"
 #include "ClassRecordReader.h"
 #include "ClassFieldSpecs.h"
+#include "ClassWeaponTypes.h"
+#include "GrowthBracket.h"
+#include "SupportRecordReader.h"
 
 /* Main components, add new features as the editor develops. */
 
@@ -50,12 +53,15 @@ private:
 	wxSpinCtrl* m_textIdSpin = nullptr;
 	wxSpinCtrl* m_portraitIdSpin = nullptr;
 	wxChoice* m_unitClassIdChoice = nullptr;
+	wxSpinCtrl* m_mountHpSpin = nullptr;
+	wxSpinCtrl* m_mountMaxHpSpin = nullptr;
 	uint16_t m_unitClassChoiceUnknownId = 0;
 
 
 	enum class UnitGrowthStatField { Hp, Str, Def, Spd, Mag, Count };
 	wxSpinCtrl* m_growthStatSpin[static_cast<size_t>(UnitGrowthStatField::Count)] = {};
 	wxStaticText* m_statsGrowthStatusLabel = nullptr;
+	wxChoice* m_growthBracketChoice = nullptr;
 	bool m_currentGrowthValid = false;
 
 
@@ -93,6 +99,8 @@ private:
 	wxSpinCtrl* m_classCapSpin[static_cast<size_t>(WeaponCategory::Count)] = {};
 
 
+	wxCheckListBox* m_classWeaponTypesCheckList = nullptr;
+	wxCheckListBox* m_classShieldTypesCheckList = nullptr;
 	wxCheckListBox* m_classSkillsCheckList = nullptr;
 	std::vector<int> m_classSkillsCheckListToId;
 
@@ -110,6 +118,17 @@ private:
 	std::vector<int> m_itemEffectsCheckListToId;
 	wxButton* m_saveItemButton = nullptr;
 	int m_currentItemIndex = -1;
+
+	// Unitdata miscellaneous
+	wxPanel* m_miscDataPanel = nullptr;
+	wxChoice* m_supportChoice = nullptr;
+	wxStaticText* m_supportBeneficiaryText = nullptr;
+	wxStaticText* m_supportSupporterText = nullptr;
+	wxSpinCtrl* m_supportHitSpin = nullptr;
+	wxSpinCtrl* m_supportUnknownSpin = nullptr;
+	wxButton* m_saveSupportButton = nullptr;
+	std::vector<SupportRecord> m_supportRecords;
+	int m_currentSupportIndex = -1;
 
 	wxString m_isoPath;
 	uint64_t m_dataOffset = 0; // Treat DATA3.DAT as point 0
@@ -131,12 +150,17 @@ private:
 	wxPanel* CreateUnitDataPanel(wxWindow* parent);
 	wxPanel* CreateItemsDataPanel(wxWindow* parent);
 	wxPanel* CreateClassesDataPanel(wxWindow* parent);
+	wxPanel* CreateMiscDataPanel(wxWindow* parent);
 
 	void PopulateUnitDataTree();
 
 	void LoadCharacterIntoPanel(size_t indexInGroup);
 
 	void SaveCurrentCharacter();
+
+	void UpdatePortraitPreview(uint32_t portraitId);
+
+	void UpdateNamePreview();
 
 	void LoadClassIntoPanel(int indexInClassesList);
 
@@ -156,6 +180,14 @@ private:
 
 	void SaveCurrentItem();
 
+	void LoadSupportTable();
+
+	void LoadSupportIntoPanel(int indexInSupportList);
+
+	void SaveCurrentSupport();
+
+	wxString DescribeCharacterId(uint16_t characterId) const;
+
 	// Event Handlers
 	void OnOpenFile(wxCommandEvent& event);
 	void OnExit(wxCommandEvent& event);
@@ -164,12 +196,16 @@ private:
 	void OnUnitDataTreeSelectionChanged(wxTreeEvent& event);
 	void OnCharacterChoiceChanged(wxCommandEvent& event);
 	void OnSaveUnitClicked(wxCommandEvent& event);
+	void OnPortraitIdChanged(wxCommandEvent& event);
+	void OnTextIdChanged(wxCommandEvent& event);
 	void OnClassChoiceChanged(wxCommandEvent& event);
 	void OnSaveClassClicked(wxCommandEvent& event);
 	void OnLanguageChanged(wxCommandEvent& event);
 	void OnItemChoiceChanged(wxCommandEvent& event);
 	void OnSaveItemClicked(wxCommandEvent& event);
 	void OnEffectRateChoiceChanged(wxCommandEvent& event);
+	void OnSupportChoiceChanged(wxCommandEvent& event);
+	void OnSaveSupportClicked(wxCommandEvent& event);
 	void OnExportProject(wxCommandEvent& event);
 	void OnImportProject(wxCommandEvent& event);
 

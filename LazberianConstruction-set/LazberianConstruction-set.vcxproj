@@ -23,8 +23,10 @@
     <ClInclude Include="Classfieldspecs.h" />
     <ClInclude Include="Classrecordreader.h" />
     <ClInclude Include="Classrecordwriter.h" />
+    <ClInclude Include="ClassWeaponTypes.h" />
     <ClInclude Include="DebugConsole.h" />
     <ClInclude Include="Gametables.h" />
+    <ClInclude Include="GrowthBracket.h" />
     <ClInclude Include="Growthfieldspecs.h" />
     <ClInclude Include="Growthrecordreader.h" />
     <ClInclude Include="Growthrecordwriter.h" />
@@ -36,6 +38,8 @@
     <ClInclude Include="Lepproject.h" />
     <ClInclude Include="Portraitresolver.h" />
     <ClInclude Include="Referencetables.h" />
+    <ClInclude Include="Supportrecordreader.h" />
+    <ClInclude Include="Supportrecordwriter.h" />
     <ClInclude Include="Unitdatascanner.h" />
     <ClInclude Include="Unitfieldspecs.h" />
     <ClInclude Include="Unitgroupscanner.h" />
@@ -48,8 +52,10 @@
     <ClCompile Include="Bitfieldio.cpp" />
     <ClCompile Include="Classrecordreader.cpp" />
     <ClCompile Include="Classrecordwriter.cpp" />
+    <ClCompile Include="ClassWeaponTypes.cpp" />
     <ClCompile Include="DebugConsole.cpp" />
     <ClCompile Include="Gameoffsets.h" />
+    <ClCompile Include="GrowthBracket.cpp" />
     <ClCompile Include="Growthrecordreader.cpp" />
     <ClCompile Include="Growthrecordwriter.cpp" />
     <ClCompile Include="Isoreader.cpp" />
@@ -59,6 +65,8 @@
     <ClCompile Include="Lepproject.cpp" />
     <ClCompile Include="Portraitresolver.cpp" />
     <ClCompile Include="Referencetables.cpp" />
+    <ClCompile Include="Supportrecordreader.cpp" />
+    <ClCompile Include="Supportrecordwriter.cpp" />
     <ClCompile Include="Unitdatascanner.cpp" />
     <ClCompile Include="Unitgroupscanner.cpp" />
     <ClCompile Include="Unitrecordreader.cpp" />

@@ -41,6 +41,9 @@ bool WriteUnitRecord(const std::string& isoPath, uint64_t dataOffset, uint64_t c
     write(base + 25, 5, 2, EncodeSigned5Bits(record.defense));
     write(base + 25, 5, 7, EncodeSigned5Bits(record.magic));
 
+    write(base + UNIT_MOUNT_HP_BYTE_OFFSET, UNIT_MOUNT_HP_BIT_WIDTH, UNIT_MOUNT_HP_BIT_OFFSET, Clamp(record.mountHp, 0, UNIT_MOUNT_HP_MAX_VALUE));
+    write(base + UNIT_MOUNT_MAX_HP_BYTE_OFFSET, UNIT_MOUNT_HP_BIT_WIDTH, UNIT_MOUNT_MAX_HP_BIT_OFFSET, Clamp(record.mountMaxHp, 0, UNIT_MOUNT_HP_MAX_VALUE));
+
     uint32_t offhandRaw = (record.offhandSlot < 0) ? 0 : static_cast<uint32_t>(record.offhandSlot + 1);
     uint32_t mainhandRaw = (record.mainhandSlot < 0) ? 0 : static_cast<uint32_t>(record.mainhandSlot + 1);
     write(base + UNIT_OFFHAND_BYTE_OFFSET, UNIT_EQUIP_BIT_WIDTH, UNIT_OFFHAND_BIT_OFFSET, Clamp(offhandRaw, 0, UNIT_INVENTORY_SLOT_COUNT));
