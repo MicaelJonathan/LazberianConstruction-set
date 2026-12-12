@@ -35,7 +35,7 @@ namespace {
 	};
 }
 
-MainFrame::MainFrame() : wxFrame(nullptr, wxID_ANY, "Lazberian Construction Set - 1.0", wxDefaultPosition, wxSize(1000, 650)) {
+MainFrame::MainFrame() : wxFrame(nullptr, wxID_ANY, "Lazberian Construction Set - 1.2", wxDefaultPosition, wxSize(1000, 650)) {
 	m_referenceTables = ReferenceTables::LoadFromAssets();
 
 	CreateMenuBar();
@@ -51,6 +51,7 @@ MainFrame::MainFrame() : wxFrame(nullptr, wxID_ANY, "Lazberian Construction Set 
 	Bind(wxEVT_MENU, &MainFrame::OnLanguageChanged, this, ID_LangEnglish);
 	Bind(wxEVT_MENU, &MainFrame::OnExportProject, this, ID_ExportProject);
 	Bind(wxEVT_MENU, &MainFrame::OnImportProject, this, ID_ImportProject);
+	Bind(wxEVT_MENU, &MainFrame::OnDuplicateEditedUnitData, this, ID_DuplicateUnitData);
 
 	Center();
 }
@@ -59,7 +60,7 @@ void MainFrame::CreateMenuBar() {
 	wxMenu* menuFile = new wxMenu();
 	menuFile->Append(ID_OpenFile, "&Open\tCtrl+O", "Open an ISO file");
 	menuFile->AppendSeparator();
-	menuFile->Append(ID_ExportProject, "&Export Project (.lep)...", "Export unit, class, item, growth and support data to a .lep file");
+	menuFile->Append(ID_ExportProject, "&Export Project (.lep)...", "Export unit, class, item, growth, support and terrain data to a .lep file");
 	menuFile->Append(ID_ImportProject, "&Import Project (.lep)...", "Import a .lep file and write it directly to the loaded ISO");
 	menuFile->AppendSeparator();
 	menuFile->Append(wxID_EXIT);
@@ -72,12 +73,16 @@ void MainFrame::CreateMenuBar() {
 	menuLanguage->AppendRadioItem(ID_LangEnglish, "&English (translation patch Aethin 2.3)", "Use the English patch offsets");
 	menuLanguage->Check(ID_LangEnglish, true); // default: m_languageUsed = 1
 
+	wxMenu* menuTools = new wxMenu();
+	menuTools->Append(ID_DuplicateUnitData, "&Duplicate on edited unitdata", "Copy every edited unitdata onto its duplicate");
+
 	wxMenu* menuHelp = new wxMenu();
 	menuHelp->Append(wxID_ABOUT, "&About\tF1", "About this editor");
 
 	wxMenuBar* menuBar = new wxMenuBar();
 	menuBar->Append(menuFile, "&File");
 	menuBar->Append(menuLanguage, "&Language");
+	menuBar->Append(menuTools, "&Tools");
 	menuBar->Append(menuView, "&View");
 	menuBar->Append(menuHelp, "&Help");
 	SetMenuBar(menuBar);
@@ -127,12 +132,14 @@ wxNotebook* MainFrame::CreateEditorNotebook(wxWindow* parent) {
 	m_itemsDataPanel = CreateItemsDataPanel(notebook);
 	m_classesDataPanel = CreateClassesDataPanel(notebook);
 	m_miscDataPanel = CreateMiscDataPanel(notebook);
+	m_terrainPanel = CreateTerrainPanel(notebook);
 
 
 	notebook->AddPage(m_unitDataPanel, "Unit editor");
 	notebook->AddPage(m_itemsDataPanel, "Items editor");
 	notebook->AddPage(m_classesDataPanel, "Classes editor");
 	notebook->AddPage(m_miscDataPanel, "Unitdata miscellaneous");
+	notebook->AddPage(m_terrainPanel, "Terrain global editing");
 
 	return notebook;
 }
@@ -298,6 +305,36 @@ wxPanel* MainFrame::CreateUnitDataPanel(wxWindow* parent) {
 	skillsTabSizer->Add(m_unitSkillsCheckList, 1, wxEXPAND | wxALL, 8);
 	skillsTab->SetSizer(skillsTabSizer);
 	subNotebook->AddPage(skillsTab, "Skills");
+
+	// Learned skills
+	wxPanel* learnedTab = new wxPanel(subNotebook);
+	wxFlexGridSizer* learnedGrid = new wxFlexGridSizer(0, 3, 6, 12);
+	const std::vector<std::string>& learnedNames = LearnedSkillNames();
+	for (size_t slot = 0; slot < LEARNED_SKILL_SLOT_COUNT; ++slot) {
+		learnedGrid->Add(new wxStaticText(learnedTab, wxID_ANY, wxString::Format("Slot %zu:", slot + 1)), 0, wxALIGN_CENTER_VERTICAL);
+		wxChoice* skillChoice = new wxChoice(learnedTab, wxID_ANY, wxDefaultPosition, wxSize(180, -1));
+		skillChoice->Append("None");
+		for (const std::string& skillName : learnedNames) {
+			skillChoice->Append(skillName);
+		}
+		wxSpinCtrl* levelSpin = new wxSpinCtrl(learnedTab, wxID_ANY, "0", wxDefaultPosition, wxSize(70, -1),
+			wxSP_ARROW_KEYS, 0, LEARNED_LEVEL_MAX);
+		skillChoice->Bind(wxEVT_CHOICE, [levelSpin](wxCommandEvent& event) {
+			if (event.GetSelection() == 0) {
+				levelSpin->SetValue(0);
+			}
+			levelSpin->Enable(event.GetSelection() != 0);
+			});
+		m_learnedSkillChoice[slot] = skillChoice;
+		m_learnedLevelSpin[slot] = levelSpin;
+		learnedGrid->Add(skillChoice);
+		learnedGrid->Add(levelSpin);
+	}
+	wxBoxSizer* learnedTabSizer = new wxBoxSizer(wxVERTICAL);
+	learnedTabSizer->Add(new wxStaticText(learnedTab, wxID_ANY, "Skill and the level at which the unit learns it."), 0, wxALL, 8);
+	learnedTabSizer->Add(learnedGrid, 0, wxALL, 8);
+	learnedTab->SetSizer(learnedTabSizer);
+	subNotebook->AddPage(learnedTab, "Learned skills");
 
 	// Inventory
 	wxPanel* invTab = new wxPanel(subNotebook);
@@ -666,6 +703,42 @@ wxPanel* MainFrame::CreateClassesDataPanel(wxWindow* parent) {
 	skillsTab->SetSizer(skillsTabSizer);
 	subNotebook->AddPage(skillsTab, "Skills");
 
+	wxPanel* movementTab = new wxPanel(subNotebook);
+	wxBoxSizer* movementSizer = new wxBoxSizer(wxVERTICAL);
+	m_movementInfoLabel = new wxStaticText(movementTab, wxID_ANY, "Movement type: -");
+	movementSizer->Add(m_movementInfoLabel, 0, wxALL, 8);
+	movementSizer->Add(new wxStaticText(movementTab, wxID_ANY,
+		"Cost in movement points. Type X for a terrain that cannot be entered.\nThese costs are shared by every class that uses this movement type."), 0, wxLEFT | wxRIGHT, 8);
+
+	m_movementCostGrid = new wxGrid(movementTab, wxID_ANY);
+	m_movementCostGrid->CreateGrid(static_cast<int>(TERRAIN_KIND_COUNT), 1);
+	m_movementCostGrid->SetColLabelValue(0, "Cost");
+	m_movementCostGrid->SetRowLabelSize(220);
+	m_movementCostGrid->SetColSize(0, 90);
+	m_movementCostGrid->EnableDragRowSize(false);
+	for (int row = 0; row < static_cast<int>(TERRAIN_KIND_COUNT); ++row) {
+		m_movementCostGrid->SetRowLabelValue(row, DescribeTerrainKind(static_cast<uint32_t>(row)));
+		m_movementCostGrid->SetCellAlignment(row, 0, wxALIGN_CENTRE, wxALIGN_CENTRE);
+	}
+	m_movementCostGrid->Bind(wxEVT_GRID_CELL_CHANGED, [this](wxGridEvent& event) {
+		int row = event.GetRow();
+		if (row >= 0 && row < static_cast<int>(TERRAIN_KIND_COUNT)) {
+			uint8_t raw = 0;
+			if (ParseTerrainCost(m_movementCostGrid->GetCellValue(row, 0).ToStdString(), raw)) {
+				m_movementCosts[static_cast<size_t>(row)] = raw;
+			}
+			m_movementCostGrid->SetCellValue(row, 0, FormatTerrainCost(m_movementCosts[static_cast<size_t>(row)]));
+		}
+		event.Skip();
+		});
+	movementSizer->Add(m_movementCostGrid, 1, wxEXPAND | wxALL, 8);
+
+	m_saveMovementButton = new wxButton(movementTab, wxID_ANY, "Save movement costs to disc");
+	m_saveMovementButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SaveMovementCosts(); });
+	movementSizer->Add(m_saveMovementButton, 0, wxEXPAND | wxALL, 8);
+	movementTab->SetSizer(movementSizer);
+	subNotebook->AddPage(movementTab, "Movement editing");
+
 	rootSizer->Add(subNotebook, 1, wxEXPAND | wxALL, 4);
 
 	m_saveClassButton = new wxButton(panel, wxID_ANY, "Save changes to disc");
@@ -675,6 +748,9 @@ wxPanel* MainFrame::CreateClassesDataPanel(wxWindow* parent) {
 
 	m_classChoice->Bind(wxEVT_CHOICE, &MainFrame::OnClassChoiceChanged, this);
 	m_saveClassButton->Bind(wxEVT_BUTTON, &MainFrame::OnSaveClassClicked, this);
+	m_classMovementChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+		LoadMovementCostsForType(m_classMovementChoice->GetSelection());
+		});
 
 	return panel;
 }
@@ -717,6 +793,7 @@ void MainFrame::LoadClassIntoPanel(int indexInClassesList) {
 	m_classMountChoice->SetSelection(record.mountIndex >= 0 && static_cast<size_t>(record.mountIndex) < MountStatus.size() ? record.mountIndex : 0);
 	m_classTypeChoice->SetSelection(record.typeIndex >= 0 ? record.typeIndex : 0);
 	m_classMovementChoice->SetSelection(record.movementIndex >= 0 && static_cast<size_t>(record.movementIndex) < MovementTypes.size() ? record.movementIndex : 0);
+	LoadMovementCostsForType(m_classMovementChoice->GetSelection());
 
 	auto setGrowth = [&](ClassGrowthField field, int value) { m_classGrowthSpin[static_cast<size_t>(field)]->SetValue(value); };
 	setGrowth(ClassGrowthField::Hp, record.growthHp);
@@ -808,7 +885,7 @@ void MainFrame::SaveCurrentClass() {
 	ok = WriteClassShieldTypeMask(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, classDef.id, shieldTypeMask) && ok;
 
 	if (ok) {
-		SetStatusText("Class saved successfully.");
+		SetStatusText("Class saved successfully!!!");
 	}
 	else {
 		SetStatusText("Failed to save class - open debug console and try again for error log.");
@@ -879,6 +956,160 @@ wxString MainFrame::DescribeCharacterId(uint16_t characterId) const {
 	return wxString::Format("Unknown (0x%04x)", characterId);
 }
 
+wxPanel* MainFrame::CreateTerrainPanel(wxWindow* parent) {
+	wxPanel* panel = new wxPanel(parent);
+	wxBoxSizer* rootSizer = new wxBoxSizer(wxVERTICAL);
+
+	rootSizer->Add(new wxStaticText(panel, wxID_ANY,
+		"Effects of each terrain kind on every map: avoid bonus, recovery while resting (%) and whether flyers can stop on it."), 0, wxALL, 8);
+
+	m_terrainKindGrid = new wxGrid(panel, wxID_ANY);
+	m_terrainKindGrid->CreateGrid(static_cast<int>(TERRAIN_KIND_COUNT), 3);
+	m_terrainKindGrid->SetColLabelValue(0, "Avoid");
+	m_terrainKindGrid->SetColLabelValue(1, "Recovery (%)");
+	m_terrainKindGrid->SetColLabelValue(2, "Flyers can't stop");
+	m_terrainKindGrid->SetColFormatNumber(0);
+	m_terrainKindGrid->SetColFormatNumber(1);
+	m_terrainKindGrid->SetColFormatBool(2);
+	m_terrainKindGrid->SetRowLabelSize(220);
+	m_terrainKindGrid->SetColSize(0, 90);
+	m_terrainKindGrid->SetColSize(1, 110);
+	m_terrainKindGrid->SetColSize(2, 130);
+	m_terrainKindGrid->EnableDragRowSize(false);
+	for (int row = 0; row < static_cast<int>(TERRAIN_KIND_COUNT); ++row) {
+		m_terrainKindGrid->SetRowLabelValue(row, DescribeTerrainKind(static_cast<uint32_t>(row)));
+	}
+	m_terrainKindGrid->Bind(wxEVT_GRID_CELL_CHANGED, [this](wxGridEvent& event) {
+		int row = event.GetRow();
+		int col = event.GetCol();
+		if (row >= 0 && row < static_cast<int>(TERRAIN_KIND_COUNT) && col >= 0 && col <= 1) {
+			long value = 0;
+			if (!m_terrainKindGrid->GetCellValue(row, col).ToLong(&value)) {
+				value = (col == 0) ? m_terrainKinds[static_cast<size_t>(row)].avoid : m_terrainKinds[static_cast<size_t>(row)].recovery;
+			}
+			const int lo = (col == 0) ? TERRAIN_AVOID_MIN : TERRAIN_RECOVERY_MIN;
+			const int hi = (col == 0) ? TERRAIN_AVOID_MAX : TERRAIN_RECOVERY_MAX;
+			value = std::max<long>(lo, std::min<long>(hi, value));
+			m_terrainKindGrid->SetCellValue(row, col, wxString::Format("%ld", value));
+		}
+		event.Skip();
+		});
+	rootSizer->Add(m_terrainKindGrid, 1, wxEXPAND | wxALL, 8);
+
+	m_saveTerrainButton = new wxButton(panel, wxID_ANY, "Save changes to disc");
+	m_saveTerrainButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SaveTerrainKinds(); });
+	rootSizer->Add(m_saveTerrainButton, 0, wxEXPAND | wxALL, 8);
+
+	panel->SetSizer(rootSizer);
+	return panel;
+}
+
+wxString MainFrame::DescribeTerrainKind(uint32_t terrainId) const {
+	if (m_terrainNames.empty()) {
+		m_terrainNames = LoadTerrainNames();
+	}
+	const std::string name = terrainId < m_terrainNames.size() ? m_terrainNames[terrainId] : std::string();
+	const wxString shownName = name.empty() ? wxString("?") : wxString::FromUTF8(name.c_str());
+	return wxString::Format("%u. %s", terrainId, shownName);
+}
+
+void MainFrame::LoadTerrainKinds() {
+	if (!m_terrainKindGrid) {
+		return;
+	}
+	bool valid = !m_isoPath.IsEmpty()
+		&& ReadTerrainKinds(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, m_terrainKinds);
+	if (!m_isoPath.IsEmpty() && !valid) {
+		std::cout << "Terrain effect table not found or has an unexpected header (language=" << (m_languageUsed == 0 ? "JP" : "EN") << ")." << std::endl;
+	}
+	for (int row = 0; row < static_cast<int>(TERRAIN_KIND_COUNT); ++row) {
+		const TerrainKind& kind = m_terrainKinds[static_cast<size_t>(row)];
+		m_terrainKindGrid->SetCellValue(row, 0, valid ? wxString::Format("%d", kind.avoid) : wxString());
+		m_terrainKindGrid->SetCellValue(row, 1, valid ? wxString::Format("%d", kind.recovery) : wxString());
+		m_terrainKindGrid->SetCellValue(row, 2, valid && kind.flyersCannotStop ? "1" : "");
+	}
+	m_terrainKindGrid->Enable(valid);
+	m_saveTerrainButton->Enable(valid);
+}
+
+void MainFrame::SaveTerrainKinds() {
+	if (m_isoPath.IsEmpty()) {
+		std::cout << "No ISO loaded - not possible to save." << std::endl;
+		return;
+	}
+	m_terrainKindGrid->SaveEditControlValue();
+
+	std::array<TerrainKind, TERRAIN_KIND_COUNT> kinds = m_terrainKinds;
+	for (int row = 0; row < static_cast<int>(TERRAIN_KIND_COUNT); ++row) {
+		long avoid = 0;
+		long recovery = 0;
+		m_terrainKindGrid->GetCellValue(row, 0).ToLong(&avoid);
+		m_terrainKindGrid->GetCellValue(row, 1).ToLong(&recovery);
+		TerrainKind& kind = kinds[static_cast<size_t>(row)];
+		kind.avoid = static_cast<int>(std::max<long>(TERRAIN_AVOID_MIN, std::min<long>(TERRAIN_AVOID_MAX, avoid)));
+		kind.recovery = static_cast<int>(std::max<long>(TERRAIN_RECOVERY_MIN, std::min<long>(TERRAIN_RECOVERY_MAX, recovery)));
+		kind.flyersCannotStop = m_terrainKindGrid->GetCellValue(row, 2) == "1";
+	}
+
+	bool ok = WriteTerrainKinds(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, kinds);
+	if (ok) {
+		m_terrainKinds = kinds;
+		SetStatusText("Terrain effects saved successfully!!!");
+	}
+	else {
+		SetStatusText("Failed to save terrain effects - open debug console for details.");
+		std::cout << "Terrain effects not saved (unexpected table header or write error)." << std::endl;
+	}
+}
+
+void MainFrame::LoadMovementCostsForType(int movementType) {
+	if (!m_movementCostGrid) {
+		return;
+	}
+	MovementTypeCosts costs;
+	bool valid = !m_isoPath.IsEmpty() && movementType >= 0
+		&& ReadMovementTypeCosts(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, static_cast<uint32_t>(movementType), costs);
+
+	m_movementTypeShown = valid ? movementType : -1;
+	if (valid) {
+		m_movementCosts = costs.costs;
+		const char* mountText = costs.mount == 0 ? "On foot" : costs.mount == 1 ? "Mounted" : costs.mount == 2 ? "Flying" : "Unknown";
+		const wxString typeName = static_cast<size_t>(movementType) < MovementTypes.size() ? wxString::FromUTF8(MovementTypes[movementType].c_str()) : wxString("?");
+		m_movementInfoLabel->SetLabel(wxString::Format("Movement type: %d. %s (%s)", movementType, typeName, mountText));
+	}
+	else {
+		m_movementInfoLabel->SetLabel("Movement type: -");
+	}
+	for (int row = 0; row < static_cast<int>(TERRAIN_KIND_COUNT); ++row) {
+		m_movementCostGrid->SetCellValue(row, 0, valid ? wxString(FormatTerrainCost(m_movementCosts[static_cast<size_t>(row)])) : wxString());
+	}
+	m_movementCostGrid->Enable(valid);
+	m_saveMovementButton->Enable(valid);
+}
+
+void MainFrame::SaveMovementCosts() {
+	if (m_isoPath.IsEmpty() || m_movementTypeShown < 0) {
+		std::cout << "No movement type loaded - not possible to save." << std::endl;
+		return;
+	}
+	m_movementCostGrid->SaveEditControlValue();
+
+	bool ok = WriteMovementTypeCosts(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed,
+		static_cast<uint32_t>(m_movementTypeShown), m_movementCosts);
+	if (ok) {
+		SetStatusText("Movement costs saved successfully!!!");
+	}
+	else {
+		SetStatusText("Failed to save movement costs - open debug console for details.");
+		std::cout << "Movement costs not saved (unexpected table header or write error)." << std::endl;
+	}
+}
+
+void MainFrame::RefreshTerrainEditors() {
+	LoadTerrainKinds();
+	LoadMovementCostsForType(m_classMovementChoice ? m_classMovementChoice->GetSelection() : -1);
+}
+
 void MainFrame::LoadSupportTable() {
 	m_supportChoice->Clear();
 	m_supportRecords.clear();
@@ -941,7 +1172,7 @@ void MainFrame::SaveCurrentSupport() {
 		static_cast<size_t>(m_currentSupportIndex), record);
 
 	if (ok) {
-		SetStatusText("Support saved successfully.");
+		SetStatusText("Support saved successfully!!!");
 	}
 	else {
 		SetStatusText("Failed to save support - open debug console and try again for error log.");
@@ -1096,6 +1327,33 @@ void MainFrame::LoadCharacterIntoPanel(size_t indexInGroup) {
 	}
 	m_growthBracketChoice->Enable(growth.valid);
 
+	LearnedSkillsRecord learned = growth.valid ? ReadLearnedSkills(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, record.characterId) : LearnedSkillsRecord{};
+	const size_t knownLearnedSkills = LearnedSkillNames().size();
+	for (size_t slot = 0; slot < LEARNED_SKILL_SLOT_COUNT; ++slot) {
+		wxChoice* skillChoice = m_learnedSkillChoice[slot];
+		if (skillChoice->GetCount() > knownLearnedSkills + 1) {
+			skillChoice->Delete(static_cast<unsigned int>(knownLearnedSkills + 1));
+		}
+		m_learnedSkillUnknownId[slot] = LEARNED_SKILL_EMPTY;
+
+		const LearnedSkillSlot& learnedSlot = learned.slots[slot];
+		int selection = 0;
+		if (learned.valid && learnedSlot.skillId != LEARNED_SKILL_EMPTY) {
+			if (learnedSlot.skillId < knownLearnedSkills) {
+				selection = learnedSlot.skillId + 1;
+			}
+			else {
+				m_learnedSkillUnknownId[slot] = learnedSlot.skillId;
+				skillChoice->Append(wxString::Format("Unknown (%d)", learnedSlot.skillId));
+				selection = static_cast<int>(knownLearnedSkills + 1);
+			}
+		}
+		skillChoice->SetSelection(selection);
+		m_learnedLevelSpin[slot]->SetValue(selection == 0 ? 0 : std::min<int>(learnedSlot.level, LEARNED_LEVEL_MAX));
+		skillChoice->Enable(growth.valid);
+		m_learnedLevelSpin[slot]->Enable(growth.valid && selection != 0);
+	}
+
 	UpdatePortraitPreview(record.portraitId);
 
 	m_unitDataPanel->Layout();
@@ -1183,6 +1441,9 @@ void MainFrame::SaveCurrentCharacter() {
 	}
 
 	bool ok = WriteUnitRecord(m_isoPath.ToStdString(), m_dataOffset, offset, record);
+	if (ok) {
+		MarkUnitDataEdited(m_currentGroup.startOffset);
+	}
 
 	// Only load if growth exist, avoid byte shifting the disk until proper code is added to handle it.
 	if (m_currentGrowthValid) {
@@ -1206,13 +1467,30 @@ void MainFrame::SaveCurrentCharacter() {
 				bracketSelection + GROWTH_BRACKET_MIN_RAW);
 			ok = ok && bracketOk;
 		}
+
+		std::array<LearnedSkillSlot, LEARNED_SKILL_SLOT_COUNT> learnedSlots{};
+		const size_t knownLearnedSkills = LearnedSkillNames().size();
+		for (size_t slot = 0; slot < LEARNED_SKILL_SLOT_COUNT; ++slot) {
+			int selection = m_learnedSkillChoice[slot]->GetSelection();
+			if (selection == wxNOT_FOUND || selection == 0) {
+				continue;
+			}
+			learnedSlots[slot].skillId = (static_cast<size_t>(selection) <= knownLearnedSkills)
+				? static_cast<uint8_t>(selection - 1) : m_learnedSkillUnknownId[slot];
+			learnedSlots[slot].level = static_cast<uint8_t>(m_learnedLevelSpin[slot]->GetValue());
+		}
+		bool learnedOk = WriteLearnedSkills(m_isoPath.ToStdString(), m_dataOffset, m_dataSize, m_languageUsed, m_loadedCharacterId, learnedSlots);
+		if (!learnedOk) {
+			std::cout << "Learned skills not saved (the same skill appears in more than one slot, or the write failed)." << std::endl;
+		}
+		ok = ok && learnedOk;
 	}
 	else {
 		std::cout << "Growth not saved (character has no real growths)." << std::endl;
 	}
 
 	if (ok) {
-		SetStatusText("Character saved successfully!!!.");
+		SetStatusText("Character saved successfully!!!");
 	}
 	else {
 		SetStatusText("Failed to save character - open debug console and try again for error log.");
@@ -1376,7 +1654,7 @@ void MainFrame::SaveCurrentItem() {
 	bool ok = WriteItemStats(m_isoPath.ToStdString(), m_dataOffset, m_languageUsed, itemDef.id, stats);
 
 	if (ok) {
-		SetStatusText(wxString::Format("Item '%s' saved successfully.", itemDef.name));
+		SetStatusText(wxString::Format("Item '%s' saved successfully!!!", itemDef.name));
 	}
 	else {
 		SetStatusText("Failed to save item - open debug console and try again for error log.");
@@ -1424,12 +1702,14 @@ void MainFrame::OnOpenFile(wxCommandEvent& WXUNUSED(event)) {
 	SetStatusText(wxString::Format("DATA3.DAT: %llu bytes | scanning... please wait...", (unsigned long long)m_dataSize), 1);
 
 	int unitsFound = ScanUnitData(isoPath.ToStdString(), m_dataOffset, m_dataSize);
+	BuildUnitDataPairs(isoPath.ToStdString(), m_dataOffset, m_dataSize);
 
 	SetStatusText(wxString::Format("DATA3.DAT: %llu bytes | %d units found",
 		(unsigned long long)m_dataSize, unitsFound), 1);
 
 	PopulateUnitDataTree();
 	LoadSupportTable();
+	RefreshTerrainEditors();
 }
 
 void MainFrame::OnExit(wxCommandEvent& WXUNUSED(event)) {
@@ -1437,7 +1717,7 @@ void MainFrame::OnExit(wxCommandEvent& WXUNUSED(event)) {
 }
 
 void MainFrame::OnAbout(wxCommandEvent& WXUNUSED(event)) {
-	wxMessageBox("Lazberian Construction Set - 1.0 (09/2026)\nBerwick Saga Editor - PS2\n** CREDITS ~\n- JohanMikes (Main programmer, assets making, technical research)\n- LordLouie  (Main beta tester, assets making, fine tuning, technical research)\n- TearRing Saga: Berwick Saga: Lazberia Chronicle Chapter 174 Discord server members (Beta testing)\n** SPECIAL THANKS ~\n- MintX (MinN-11), the original creator of the Berwick saga randomizer tool for allowing his code to be open source.\n- Eugene Pavlyuk (Lightgazer), creator of the extraction tool and original english/german translation software for giving me advice on text entries and game compression.",
+	wxMessageBox("Lazberian Construction Set - 1.2 (12/2026)\nBerwick Saga Editor - PS2\n** CREDITS ~\n- JohanMikes (Main programmer, assets making, technical research)\n- LordLouie  (Main beta tester, assets making, fine tuning, technical research)\n- TearRing Saga: Berwick Saga: Lazberia Chronicle Chapter 174 Discord server members (Beta testing)\n** SPECIAL THANKS ~\n- MintX (MinN-11), the original creator of the Berwick saga randomizer tool for allowing his code to be open source.\n- Eugene Pavlyuk (Lightgazer), creator of the extraction tool and original english/german translation software for giving me advice on text entries and game compression.",
 		"About", wxOK | wxICON_INFORMATION, this);
 }
 
@@ -1531,6 +1811,7 @@ void MainFrame::OnLanguageChanged(wxCommandEvent& event) {
 		LoadClassIntoPanel(m_currentClassIndex);
 	}
 	LoadSupportTable();
+	RefreshTerrainEditors();
 }
 
 void MainFrame::OnItemChoiceChanged(wxCommandEvent& WXUNUSED(event)) {
@@ -1563,6 +1844,46 @@ void MainFrame::OnEffectRateChoiceChanged(wxCommandEvent& WXUNUSED(event)) {
 	m_effectRateValueSpin->Enable(!isNone);
 	if (isNone) {
 		m_effectRateValueSpin->SetValue(0);
+	}
+}
+
+void MainFrame::OnDuplicateEditedUnitData(wxCommandEvent& WXUNUSED(event)) {
+	if (m_isoPath.IsEmpty()) {
+		wxMessageBox("Open an ISO first.", "No ISO loaded", wxOK | wxICON_INFORMATION, this);
+		return;
+	}
+
+	int pending = CountEditedUnitData();
+	if (pending == 0) {
+		wxMessageBox("No edited unitdata to duplicate.", "Duplicate on edited unitdata", wxOK | wxICON_INFORMATION, this);
+		return;
+	}
+
+	int answer = wxMessageBox(
+		wxString::Format("%d edited unitdata will be copied onto their duplicates.\nThis overwrites the duplicates on disc. Continue?", pending),
+		"Duplicate on edited unitdata", wxYES_NO | wxICON_QUESTION, this);
+	if (answer != wxYES) {
+		return;
+	}
+
+	UnitDataDuplicateReport report = DuplicateEditedUnitData(m_isoPath.ToStdString(), m_dataOffset, m_dataSize);
+
+	wxString message = wxString::Format("Copied: %d\n", report.copied);
+	for (const std::string& line : report.copiedLines) {
+		message += "\n" + wxString::FromUTF8(line);
+	}
+	if (!report.skippedLines.empty()) {
+		message += "\n\nSkipped:";
+		for (const std::string& line : report.skippedLines) {
+			message += "\n" + wxString::FromUTF8(line);
+		}
+	}
+	std::cout << message.ToStdString() << std::endl;
+	SetStatusText(wxString::Format("%d unitdata duplicated", report.copied));
+	wxMessageBox(message, "Duplicate on edited unitdata", wxOK | (report.skippedLines.empty() ? wxICON_INFORMATION : wxICON_WARNING), this);
+
+	if (m_currentCharacterIndex >= 0 && static_cast<size_t>(m_currentCharacterIndex) < m_currentGroup.characters.size()) {
+		LoadCharacterIntoPanel(static_cast<size_t>(m_currentCharacterIndex));
 	}
 }
 
@@ -1633,6 +1954,8 @@ void MainFrame::OnImportProject(wxCommandEvent& WXUNUSED(event)) {
 	if (m_currentItemIndex >= 0) {
 		LoadItemIntoPanel(m_currentItemIndex);
 	}
+
+	RefreshTerrainEditors();
 
 	int previousSupportIndex = m_currentSupportIndex;
 	LoadSupportTable();

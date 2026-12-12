@@ -8,7 +8,9 @@
 #include <wx/listbox.h>
 #include <wx/checklst.h>
 #include <wx/spinctrl.h>
+#include <wx/grid.h>
 #include <wx/statbox.h>
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -24,6 +26,9 @@
 #include "ClassFieldSpecs.h"
 #include "ClassWeaponTypes.h"
 #include "GrowthBracket.h"
+#include "LearnedSkills.h"
+#include "TerrainTables.h"
+#include "UnitDataDuplicates.h"
 #include "SupportRecordReader.h"
 
 /* Main components, add new features as the editor develops. */
@@ -62,6 +67,9 @@ private:
 	wxSpinCtrl* m_growthStatSpin[static_cast<size_t>(UnitGrowthStatField::Count)] = {};
 	wxStaticText* m_statsGrowthStatusLabel = nullptr;
 	wxChoice* m_growthBracketChoice = nullptr;
+	wxChoice* m_learnedSkillChoice[LEARNED_SKILL_SLOT_COUNT] = {};
+	wxSpinCtrl* m_learnedLevelSpin[LEARNED_SKILL_SLOT_COUNT] = {};
+	uint8_t m_learnedSkillUnknownId[LEARNED_SKILL_SLOT_COUNT] = {};
 	bool m_currentGrowthValid = false;
 
 
@@ -105,6 +113,20 @@ private:
 	std::vector<int> m_classSkillsCheckListToId;
 
 	wxButton* m_saveClassButton = nullptr;
+
+	// Class editor: movement editing
+	wxStaticText* m_movementInfoLabel = nullptr;
+	wxGrid* m_movementCostGrid = nullptr;
+	wxButton* m_saveMovementButton = nullptr;
+	std::array<uint8_t, TERRAIN_KIND_COUNT> m_movementCosts{};
+	int m_movementTypeShown = -1;
+
+	// Terrain global editing
+	wxPanel* m_terrainPanel = nullptr;
+	wxGrid* m_terrainKindGrid = nullptr;
+	wxButton* m_saveTerrainButton = nullptr;
+	std::array<TerrainKind, TERRAIN_KIND_COUNT> m_terrainKinds{};
+	mutable std::vector<std::string> m_terrainNames;
 
 	// Items Editor
 	wxChoice* m_itemChoice = nullptr;
@@ -151,6 +173,14 @@ private:
 	wxPanel* CreateItemsDataPanel(wxWindow* parent);
 	wxPanel* CreateClassesDataPanel(wxWindow* parent);
 	wxPanel* CreateMiscDataPanel(wxWindow* parent);
+	wxPanel* CreateTerrainPanel(wxWindow* parent);
+
+	wxString DescribeTerrainKind(uint32_t terrainId) const;
+	void LoadTerrainKinds();
+	void SaveTerrainKinds();
+	void LoadMovementCostsForType(int movementType);
+	void SaveMovementCosts();
+	void RefreshTerrainEditors();
 
 	void PopulateUnitDataTree();
 
@@ -208,6 +238,7 @@ private:
 	void OnSaveSupportClicked(wxCommandEvent& event);
 	void OnExportProject(wxCommandEvent& event);
 	void OnImportProject(wxCommandEvent& event);
+	void OnDuplicateEditedUnitData(wxCommandEvent& event);
 
 	enum {
 		ID_OpenFile = wxID_HIGHEST + 1,
@@ -216,6 +247,7 @@ private:
 		ID_LangEnglish,
 		ID_ExportProject,
 		ID_ImportProject,
+		ID_DuplicateUnitData,
 	};
 
 };

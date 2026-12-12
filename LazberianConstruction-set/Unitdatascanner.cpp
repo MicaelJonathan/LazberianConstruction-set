@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <cstring>
+#include <cctype>
 
 namespace {
     constexpr size_t UNIT_SIG_SIZE = 8;
@@ -44,6 +45,8 @@ namespace {
 
 int ScanUnitData(const std::string& isoPath, uint64_t dataOffset, uint64_t dataSize) {
     std::filesystem::create_directory("temp");
+
+    std::vector<UnitDataEntry> previousEntries = LoadUnitDataRefSheet();
 
     std::ofstream refSheet("temp/unitdataRefSheet", std::ios::out | std::ios::trunc);
     if (!refSheet.is_open()) {
@@ -92,7 +95,10 @@ int ScanUnitData(const std::string& isoPath, uint64_t dataOffset, uint64_t dataS
                         std::string name = FormatEntryName(unitCounter);
                         std::string addressStr = FormatAddress(globalAddress);
 
-                        refSheet << name << " = " << addressStr << "\n";
+                        bool keepEdited = std::any_of(previousEntries.begin(), previousEntries.end(), [&](const UnitDataEntry& previous) {
+                            return previous.edited && previous.name == name && previous.address == globalAddress;
+                            });
+                        refSheet << name << " = " << addressStr << (keepEdited ? " (edited)" : "") << "\n";
                         std::cout << name << " found at: " << addressStr << std::endl;
 
                         state = ScanState::SearchingEndc;
@@ -151,6 +157,7 @@ std::vector<UnitDataEntry> LoadUnitDataRefSheet(const std::string& path) {
             UnitDataEntry entry;
             entry.name = name;
             entry.address = std::stoull(addressStr, nullptr, 16);
+            entry.edited = addressStr.find("(edited)") != std::string::npos;
             entries.push_back(entry);
         }
         catch (...) {
@@ -161,12 +168,111 @@ std::vector<UnitDataEntry> LoadUnitDataRefSheet(const std::string& path) {
     return entries;
 }
 
-std::unordered_map<std::string, std::string> LoadUnitDataNameRef(const std::string& path) {
-    std::unordered_map<std::string, std::string> nameRef;
+bool MarkUnitDataEdited(uint64_t address, bool edited, const std::string& path) {
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        return false;
+    }
 
-    std::ifstream file(path);
+    std::vector<std::string> lines;
+    std::string line;
+    bool changed = false;
+    while (std::getline(in, line)) {
+        size_t eqPos = line.find('=');
+        if (eqPos != std::string::npos) {
+            std::string name = line.substr(0, eqPos);
+            std::string rest = line.substr(eqPos + 1);
+            size_t tokenStart = rest.find_first_not_of(" \t");
+            if (tokenStart != std::string::npos) {
+                size_t tokenEnd = rest.find_first_of(" \t\r\n", tokenStart);
+                std::string token = rest.substr(tokenStart, tokenEnd == std::string::npos ? std::string::npos : tokenEnd - tokenStart);
+                try {
+                    if (std::stoull(token, nullptr, 16) == address) {
+                        while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) {
+                            name.pop_back();
+                        }
+                        line = name + " = " + token + (edited ? " (edited)" : "");
+                        changed = true;
+                    }
+                }
+                catch (...) {
+                }
+            }
+        }
+        lines.push_back(line);
+    }
+    in.close();
+
+    if (!changed) {
+        return false;
+    }
+
+    std::ofstream out(path, std::ios::out | std::ios::trunc);
+    if (!out.is_open()) {
+        return false;
+    }
+    for (const std::string& entryLine : lines) {
+        out << entryLine << "\n";
+    }
+    return out.good();
+}
+
+namespace {
+    std::string LowerCopy(std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return s;
+    }
+
+    bool IsNameRefFile(const std::filesystem::path& p) {
+        std::string stem = LowerCopy(p.stem().string());
+        return stem == "unitdatanameref";
+    }
+
+    std::filesystem::path FindNameRefFile(const std::string& preferredPath) {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+
+        if (fs::is_regular_file(preferredPath, ec)) {
+            return preferredPath;
+        }
+
+        std::vector<fs::path> roots = { fs::current_path(ec) };
+        fs::path parent = roots[0].parent_path();
+        if (!parent.empty() && parent != roots[0]) {
+            roots.push_back(parent);
+        }
+
+        for (const fs::path& root : roots) {
+            fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
+            fs::recursive_directory_iterator end;
+            for (; !ec && it != end; it.increment(ec)) {
+                if (it.depth() > 3) {
+                    it.disable_recursion_pending();
+                    continue;
+                }
+                std::error_code fileEc;
+                if (it->is_regular_file(fileEc) && IsNameRefFile(it->path())) {
+                    return it->path();
+                }
+            }
+            ec.clear();
+        }
+        return {};
+    }
+}
+
+std::unordered_map<std::string, std::string> LoadUnitDataNameRef(const std::string& path) {
+    std::unordered_map<std::string, std::string> names;
+
+    std::filesystem::path found = FindNameRefFile(path);
+    if (found.empty()) {
+        std::cout << "Warning: unitdataNameRef not found." << std::endl;
+        return names;
+    }
+
+    std::ifstream file(found);
     if (!file.is_open()) {
-        return nameRef;
+        return names;
     }
 
     auto trim = [](std::string& s) {
@@ -176,21 +282,26 @@ std::unordered_map<std::string, std::string> LoadUnitDataNameRef(const std::stri
         };
 
     std::string line;
+    bool firstLine = true;
     while (std::getline(file, line)) {
+        if (firstLine && line.size() >= 3 && static_cast<uint8_t>(line[0]) == 0xEF && static_cast<uint8_t>(line[1]) == 0xBB && static_cast<uint8_t>(line[2]) == 0xBF) {
+            line.erase(0, 3);
+        }
+        firstLine = false;
+
         size_t eqPos = line.find('=');
         if (eqPos == std::string::npos) {
             continue;
         }
-
         std::string name = line.substr(0, eqPos);
-        std::string displayName = line.substr(eqPos + 1);
+        std::string value = line.substr(eqPos + 1);
         trim(name);
-        trim(displayName);
-
+        trim(value);
         if (!name.empty()) {
-            nameRef[name] = displayName;
+            names[name] = value;
         }
     }
 
-    return nameRef;
+    std::cout << "Loaded " << names.size() << " unitdata name(s) from " << found.string() << std::endl;
+    return names;
 }

@@ -1,4 +1,5 @@
 #include "LepProject.h"
+#include "TerrainTables.h"
 #include "UnitDataScanner.h"
 #include "UnitGroupScanner.h"
 #include "UnitRecordReader.h"
@@ -118,6 +119,8 @@ bool ExportLepProject(const std::string& lepPath, const std::string& isoPath, ui
     const uint64_t supportGap = ItemOffsets[languageUsed].first - SupportOffsets[languageUsed].first;
     const uint64_t supportSize = std::min<uint64_t>(supportGap, SUPPORT_STRIDE * SUPPORT_MAX_RECORDS);
     AppendMirroredBlocks(blocks, isoPath, dataOffset, SupportOffsets[languageUsed], supportSize);
+
+    AppendMirroredBlocks(blocks, isoPath, dataOffset, TerrainOffsets[languageUsed], TERRAIN_REGION_SIZE);
 
     std::cout << "Writing " << blocks.size() << " block(s) to " << lepPath << "..." << std::endl;
 
