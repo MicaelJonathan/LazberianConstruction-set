@@ -10,18 +10,17 @@ Unit customization - Swapping name ID, face ID and identity ID of any unit in th
 
 Item editor - Editing of all items atributes, effects and flags.
 
-Class editor - Editing bases, growths, caps and flags from any class in the game.
+Class editor - Editing bases, growths, caps and weapon flags from any class in the game.
+
+Terrain editor - Allow to edit of global terrain effects and terrain costs for units.
+
+Support editor - Allow editing of support values between playable units.
 
 Project import and export - All changes can be exported to a .lep (Lazberian Export Project) file and be easily shared online for import).
 
 English and Japanese support - All features support both the Japanese ISO and English ISO.
 
 # Upcoming features (near future) ~
-*-Implement set horse HP.
-
-*-Implement bracketing and learned skills
-
-*-Implement set weapon flags.
 
 *-Implement event reading and editing
 
